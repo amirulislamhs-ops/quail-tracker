@@ -438,6 +438,23 @@ table.mm th{font-size:10px;letter-spacing:.03em}
 
 #sl-form .grid2{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
 #sl-date{font-size:15px;padding-left:10px;padding-right:6px}
+
+/* ---- numbers never split across lines ---- */
+.kv{align-items:flex-start;gap:12px}
+.kv dt{flex:1 1 0;min-width:0;overflow-wrap:break-word}
+.kv dd{flex:0 0 auto;max-width:none;white-space:nowrap;overflow-wrap:normal;text-align:right}
+.strip .v,.tiles3 b,.tiles4 b,.hero b,.mr-top b,.mr-sub b{white-space:nowrap}
+.mlist{display:flex;flex-direction:column}
+.mrow{padding:12px 0;border-bottom:1px solid var(--line)}
+.mrow:last-child{border-bottom:0}
+.mr-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:16px}
+.mr-sub{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:4px;color:var(--muted);font-size:13.5px}
+.mr-sub span{white-space:nowrap}.mr-sub b{color:var(--ink);font-weight:600}
+.price-grid .inp{min-width:0}
+
+.kv dt{flex:1 1 45%}
+.kv dd{flex:0 1 auto;white-space:normal;max-width:55%}
+.cb-top{gap:10px}.cb-top .lab{flex:1 1 40%;min-width:0}.cb-top b{white-space:nowrap}
 </style></head><body>
 
 <section id="lock" hidden>
@@ -686,9 +703,9 @@ table.mm th{font-size:10px;letter-spacing:.03em}
         <label class="field"><span>Date</span><input id="sl-date" class="inp" type="date"></label>
         <label class="field"><span>Eggs bought</span><input id="sl-eggs" class="inp num-r" inputmode="numeric" autocomplete="off" placeholder="0"></label>
       </div>
-      <div class="chips" role="group" aria-label="Add eggs"><button class="chip" type="button" data-sadd="4">+4 (1 hali)</button><button class="chip" type="button" data-sadd="12">+12</button><button class="chip" type="button" data-sadd="30">+30</button></div>
+      <div class="chips" role="group" aria-label="Add eggs"><button class="chip" type="button" data-sadd="4">+4 (1 hali)</button><button class="chip" type="button" data-sadd="12">+12</button><button class="chip" type="button" data-sadd="30">+30</button><button class="chip" type="button" data-sadd="100">+100</button></div>
       <label class="field"><span>Total price (Tk)</span><input id="sl-amount" class="inp num-r" inputmode="decimal" autocomplete="off" placeholder="0"></label>
-      <label class="field"><span>Price per</span><select id="sl-unit" class="inp"><option value="dozen">Dozen (12 eggs)</option><option value="hali">Hali (4 eggs)</option><option value="egg">Single egg</option></select></label>
+      <label class="field"><span>Price per</span><select id="sl-unit" class="inp"><option value="dozen">Dozen (12 eggs)</option><option value="hali">Hali (4 eggs)</option><option value="egg">Single egg</option><option value="hundred">100 pcs</option></select></label>
       <p class="sub" id="sl-hint"></p>
       <div class="chips kind-chips" id="sl-st" role="group" aria-label="Payment"><button class="chip" type="button" data-st="full" aria-pressed="true">Fully paid</button><button class="chip" type="button" data-st="part" aria-pressed="false">Part paid</button><button class="chip" type="button" data-st="none" aria-pressed="false">Not paid yet</button></div>
       <label class="field" id="sl-paid-wrap" hidden><span>Amount paid (Tk)</span><input id="sl-paid" class="inp num-r" inputmode="decimal" autocomplete="off" placeholder="0"></label>
@@ -709,9 +726,15 @@ table.mm th{font-size:10px;letter-spacing:.03em}
     <div class="card" data-sg="business">
       <h2>Business</h2>
       <label class="field"><span>Business name (optional)</span><input id="st-business" class="inp" maxlength="60" autocomplete="off"></label>
-      <label class="field"><span>I sell eggs by the</span><select id="st-unit" class="inp"><option value="dozen">Dozen (12 eggs)</option><option value="hali">Hali (4 eggs)</option><option value="egg">Single egg</option></select></label>
-      <label class="field"><span id="st-price-label">Price per dozen eggs (Tk)</span><input id="st-price" class="inp num-r" inputmode="decimal" autocomplete="off"></label>
-      <p class="sub">New days start with this price. Days you already saved keep the price they were saved with.</p>
+      <label class="field"><span>Usual way I sell eggs</span><select id="st-unit" class="inp"><option value="dozen">Dozen (12 eggs)</option><option value="hali">Hali (4 eggs)</option><option value="egg">Single egg</option><option value="hundred">100 pcs</option></select></label>
+      <h2>My egg prices (Tk)</h2>
+      <div class="grid2 price-grid">
+        <label class="field"><span>Per dozen</span><input class="inp num-r st-pr" data-u="dozen" inputmode="decimal" autocomplete="off"></label>
+        <label class="field"><span>Per hali (4)</span><input class="inp num-r st-pr" data-u="hali" inputmode="decimal" autocomplete="off"></label>
+        <label class="field"><span>Per egg</span><input class="inp num-r st-pr" data-u="egg" inputmode="decimal" autocomplete="off"></label>
+        <label class="field"><span>Per 100 pcs</span><input class="inp num-r st-pr" data-u="hundred" inputmode="decimal" autocomplete="off"></label>
+      </div>
+      <p class="sub">Each price is separate. Changing one does not change the others. New sales use the price for the way you sell, and you can change it on any sale.</p>
       <label class="field"><span>Low-laying alert: warn me below this laying rate (%)</span><input id="st-low" class="inp num-r" inputmode="numeric" autocomplete="off" placeholder="for example 60"></label>
       <p class="sub">Warns you when laying drops below this rate. Leave empty to turn it off.</p>
     </div>
@@ -973,7 +996,7 @@ var nfMoney=new Intl.NumberFormat('en-IN',{maximumFractionDigits:2});
 var nfDoz=new Intl.NumberFormat('en-IN',{maximumFractionDigits:1});
 function r2(n){return Math.round(n*100)/100;}
 function fmtNum(n){return nfMoney.format(r2(n));}
-function fmtTk(n){return 'Tk '+fmtNum(n);}
+function fmtTk(n){return 'Tk\u00a0'+fmtNum(n);}
 function fmtNet(n){var r=r2(n);if(r>0)return '+'+fmtTk(r);if(r<0)return '−'+fmtTk(-r);return fmtTk(0);}
 function fmtDoz(eggs){return nfDoz.format(eggs/12);}
 function fmtHali(eggs){return nfDoz.format(eggs/HALI);}
@@ -1008,7 +1031,14 @@ function setupRows(items){
   return rows;
 }
 /* ---- v3 logic: sexes, price unit, buyers, alerts, feed, batches, reminders ---- */
-function unitOf(st){var u=st&&st.priceUnit;return(u==='hali'||u==='egg')?u:'dozen';}
+var UN={dozen:12,hali:4,egg:1,hundred:100},UNAME={dozen:'dozen',hali:'hali (4 eggs)',egg:'egg',hundred:'100 eggs'};
+function unitOf(st){var u=st&&st.priceUnit;return(u==='hali'||u==='egg'||u==='hundred')?u:'dozen';}
+function unitPrices(st){
+  var p=num(st&&st.price),o={dozen:p,hali:p/3,egg:p/12,hundred:p/12*100},m=(st&&st.prices)||{};
+  Object.keys(UN).forEach(function(k){if(m[k]!==undefined&&m[k]!==null&&m[k]!==''&&isFinite(Number(m[k])))o[k]=Number(m[k]);});
+  return o;
+}
+function unitPrice(st,u){return unitPrices(st)[u];}
 function toUnitPrice(perDozen,unit){return unit==='hali'?perDozen/3:unit==='egg'?perDozen/12:perDozen;}
 function fromUnitPrice(p,unit){return unit==='hali'?p*3:unit==='egg'?p*12:p;}
 function sexCounts(flock,date){
@@ -1412,7 +1442,7 @@ function dailyLineCard(sum){
   return h+'<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Daily revenue, expenses and profit in taka">'+g+'</svg><div class="legend"><span><i style="background:var(--c-rev)"></i>Revenue</span><span><i style="background:var(--c-cost)"></i>Expenses</span><span><i style="background:var(--c-net)"></i>Profit</span></div></div>';
 }
 function top10Card(){
-  var bs=buyerStats(state.sales,'all').sort(function(a,b){return b.amount-a.amount||b.eggs-a.eggs;}).slice(0,10);
+  var bs=buyerStats(state.sales,'all').sort(function(a,b){return b.amount-a.amount||b.eggs-a.eggs;}).slice(0,5);
   if(!bs.length)return '';
   var top=bs[0].amount||1;
   return '<div class="card"><h2>Top '+bs.length+' buyers</h2><ul class="cb">'+bs.map(function(b){var w=Math.max(2,Math.round(b.amount/top*100));
@@ -1430,24 +1460,18 @@ function renderSummary(){
     '</b><span class="sub">Operating profit '+esc(fmtNet(sum.profit))+' minus setup cost '+esc(fmtTk(sum.setup))+'</span></div>';
   var mk0=monthKey(todayStr()),mc=sum.months[mk0],mp=sum.months[shiftMonth(mk0,-1)]||{revenue:0,cost:0,net:0};
   if(mc||mp.revenue||mp.cost)html+='<div class="card"><h2>This month, compared with last month</h2><div class="tiles3">'+[['Earned',(mc||{}).revenue||0,mp.revenue,true],['Spent',(mc||{}).cost||0,mp.cost,false],['Net',(mc||{}).net||0,mp.net,true]].map(function(x){return '<div><span class="k">'+x[0]+'</span><b>'+esc(x[0]==='Net'?fmtNet(x[1]):fmtTk(x[1]))+'</b><small>'+trendHtml(x[1],x[2],x[3])+'</small></div>';}).join('')+'</div><p class="sub">Arrows compare with the whole of last month. Green is good news, red needs attention.</p></div>';
-  html+='<div class="card"><h2>Money totals</h2><dl>'+kv('Days saved',fmtNum(sum.days))+kv('Egg revenue',fmtTk(sum.revenue-sum.birdRevenue))+(sum.birdRevenue>0?kv('Revenue from birds sold',fmtTk(sum.birdRevenue)):'')+kv('Running costs',fmtTk(sum.cost))+(owedTotal(state.sales)>0?kv('Unpaid by buyers',fmtTk(owedTotal(state.sales))):'')+kv('Average price per dozen',fmtTk(sum.avgPriceDozen))+kv('Running cost per dozen',fmtTk(sum.costPerDozen))+costKvs(sum)+kv('Setup cost earned back by',payback)+'</dl></div>';
-  if(sum.activeDays){
-    html+='<div class="card"><h2>Business at a glance</h2><dl>'+(sum.margin!==null?kv('Profit margin',r2(sum.margin)+'% of sales'):'')+kv('Average eggs sold per selling day',fmtNum(sum.eggs/sum.activeDays))+kv('Average profit per selling day',fmtNet(sum.profit/sum.activeDays))+
-      (sum.best.id?kv('Best sales day',shortDay(sum.best.id)+' · '+fmtTk(sum.best.rev)):'')+(sum.revenue>0?kv('Cash received',fmtTk(sum.received)+' ('+Math.round(sum.received/sum.revenue*100)+'% of sales)'):'')+
-      (sum.buyers?kv('Buyers',sum.buyers+(sum.repeatBuyers?' ('+sum.repeatBuyers+' bought more than once)':'')):'')+'</dl></div>';
-  }
+  html+='<div class="card"><h2>Key numbers</h2><dl>'+kv('Egg sales',fmtTk(sum.revenue-sum.birdRevenue))+(sum.birdRevenue>0?kv('Birds sold',fmtTk(sum.birdRevenue)):'')+kv('Running costs',fmtTk(sum.cost))+(sum.margin!==null?kv('Profit margin',r2(sum.margin)+'%'):'')+(owedTotal(state.sales)>0?kv('Unpaid by buyers',fmtTk(owedTotal(state.sales))):'')+kv('Cost per egg',sum.costPerEgg===null?'–':fmtTk(sum.costPerEgg))+kv('Setup cost earned back by',payback)+'</dl></div>';
   var es=eggStock(todayStr());
-  if(es.collected>0||es.cracked>0||sum.eggs>0)html+='<div class="card"><h2>Eggs and birds</h2><dl>'+(es.collected>0?kv('Eggs collected',fmtNum(es.collected)):'')+kv('Eggs sold',fmtNum(es.sold)+' ('+fmtDoz(es.sold)+' dozen)')+(es.cracked>0?kv('Cracked or broken',fmtNum(es.cracked)+(es.collected>0?' ('+r2(es.cracked/es.collected*100)+'% of collected)':'')):'')+(es.collected>0?kv('Eggs left in stock',fmtNum(es.left)+' ('+fmtDoz(es.left)+' dozen)'):'')+(sum.layRate!==null?kv('Average laying rate',Math.round(sum.layRate)+'%'):'')+(Object.keys(state.flock).length?kv('Birds now',fmtNum(birdsOn(state.flock,todayStr()))):'')+'</dl></div>';
+  if(es.collected>0||es.cracked>0||sum.eggs>0)html+='<div class="card"><h2>Eggs and birds</h2><dl>'+(es.collected>0?kv('Eggs collected',fmtNum(es.collected)):'')+kv('Eggs sold',fmtNum(es.sold)+' ('+fmtDoz(es.sold)+' dozen)')+(es.cracked>0?kv('Cracked or broken',fmtNum(es.cracked)+(es.collected>0?' ('+r2(es.cracked/es.collected*100)+'%)':'')):'')+(es.collected>0?kv('Eggs left in stock',fmtNum(es.left)+' ('+fmtDoz(es.left)+' dozen)'):'')+(Object.keys(state.flock).length?kv('Birds now',fmtNum(birdsOn(state.flock,todayStr()))):'')+'</dl></div>';
   html=html+moneyCard(sum);
   if(sum.days){
-    html+='<div class="card"><h2>Revenue and costs by month</h2>'+chartSvg(sum)+'<div class="legend"><span><i style="background:var(--c-rev)"></i>Revenue (eggs + birds)</span><span><i style="background:var(--c-cost)"></i>Running costs</span></div></div>';
+    var mks=sum.monthKeys.slice().reverse();
     html+=dailyLineCard(sum);
     html+=top10Card();
-    var mks=sum.monthKeys.slice().reverse();
-    html+='<div class="card"><h2>Month by month</h2><table class="mm"><thead><tr><th>Month</th><th>Eggs</th><th>Earned</th><th>Spent</th><th>Net</th></tr></thead><tbody>'+
+    html+='<div class="card"><h2>Month by month</h2><div class="mlist">'+
       mks.map(function(k,i){var m=sum.months[k],c=netClass(m.net);
-        return '<tr'+(i>=3&&!mmOpen?' hidden':'')+'><td>'+esc(monthLabel(k))+'</td><td>'+esc(fmtNum(m.eggs))+'</td><td>'+esc(fmtTk(m.revenue))+'</td><td class="'+(m.cost<0?'v-good':'')+'">'+esc(fmtTk(m.cost))+'</td><td class="'+(c==='good'?'v-good':c==='bad'?'v-bad':'')+'"><b>'+esc(fmtNet(m.net))+'</b></td></tr>';
-      }).join('')+'</tbody></table>'+(mks.length>3?'<button type="button" class="more-btn" id="mm-toggle" aria-expanded="'+mmOpen+'">'+(mmOpen?'Show fewer months ▲':'Show '+(mks.length-3)+' older months ▼')+'</button>':'')+'</div>';
+        return '<div class="mrow"'+(i>=3&&!mmOpen?' hidden':'')+'><div class="mr-top"><b>'+esc(monthLabel(k))+'</b><b class="'+(c==='good'?'v-good':c==='bad'?'v-bad':'')+'">'+esc(fmtNet(m.net))+'</b></div><div class="mr-sub"><span>Earned <b>'+esc(fmtTk(m.revenue))+'</b></span><span>Spent <b class="'+(m.cost<0?'v-good':'')+'">'+esc(fmtTk(m.cost))+'</b></span><span>Eggs <b>'+esc(fmtNum(m.eggs))+'</b></span></div></div>';
+      }).join('')+'</div>'+(mks.length>3?'<button type="button" class="more-btn" id="mm-toggle" aria-expanded="'+mmOpen+'">'+(mmOpen?'Show fewer months ▲':'Show '+(mks.length-3)+' older months ▼')+'</button>':'')+'</div>';
   }
   html+=reportCard();
   host.innerHTML=html;
@@ -1835,8 +1859,8 @@ function slBalance(){
 }
 function slUpdateAuto(){
   var e=parseField($('sl-eggs').value),unit=unitOf(state.settings);
-  if(!slAmtTouched&&e!==null)$('sl-amount').value=String(r2(Math.floor(e)*state.settings.price/12));
-  $('sl-hint').textContent=e!==null?('Price filled in at your usual '+fmtTk(r2(toUnitPrice(state.settings.price,unit)))+' per '+({dozen:'dozen',hali:'hali (4 eggs)',egg:'egg'})[unit]+(unit==='egg'?'':' ('+fmtTk(r2(state.settings.price/12))+' per egg)')+'. Change it if this sale was different.'):'';
+  if(!slAmtTouched&&e!==null)$('sl-amount').value=String(r2(Math.floor(e)*unitPrice(state.settings,unit)/UN[unit]));
+  $('sl-hint').textContent=e!==null?('Price filled in at your price of '+fmtTk(r2(unitPrice(state.settings,unit)))+' per '+UNAME[unit]+'. Change it if this sale was different.'):'';
   if($('sl-unit'))$('sl-unit').value=unit;
   slBalance();
 }
@@ -2082,8 +2106,8 @@ function renderSettings(){
   var unit=unitOf(state.settings);
   if(document.activeElement!==$('st-business'))$('st-business').value=state.settings.business||'';
   $('st-unit').value=unit;
-  $('st-price-label').textContent='Price per '+unit+' of eggs (Tk)';
-  if(document.activeElement!==$('st-price'))$('st-price').value=String(r2(toUnitPrice(state.settings.price,unit)));
+  var ups=unitPrices(state.settings);
+  Array.prototype.forEach.call(document.querySelectorAll('.st-pr'),function(i){if(document.activeElement!==i)i.value=String(r2(ups[i.dataset.u]));});
   if(document.activeElement!==$('st-low'))$('st-low').value=num(state.settings.lowRate)>0?String(num(state.settings.lowRate)):'';
   renderSync();renderPin();
   $('storage-line').textContent=state.mode==='db'?'Records are saved on this phone first, then uploaded to your Google Sheet.':'Records are saved on this phone only.';
@@ -2094,14 +2118,14 @@ function persistSettings(next,msg){
   return w.then(function(){toast(msg||'Settings saved');updateSub();renderSettings();if(!dirty)populateForm();else renderStrip();try{slUpdateAuto();}catch(e){}},function(e){toast(errMsg(e));});
 }
 function saveSettings(ev){
-  var unit=unitOf(state.settings),p=parseField($('st-price').value),next=Object.assign({},state.settings);
-  var kind=ev&&ev.target&&ev.target.id;
+  var next=Object.assign({},state.settings),kind=ev&&ev.target&&ev.target.id;
   next.business=$('st-business').value.trim();
-  if(kind==='st-unit'){next.priceUnit=({hali:'hali',egg:'egg'})[$('st-unit').value]||'dozen';}
+  if(kind==='st-unit'){next.priceUnit=({hali:'hali',egg:'egg',hundred:'hundred'})[$('st-unit').value]||'dozen';}
   else{
-    if(p===null){renderSettings();toast('Enter a price in Tk');return;}
-    var shown=String(r2(toUnitPrice(state.settings.price,unit)));
-    next.price=($('st-price').value===shown)?state.settings.price:fromUnitPrice(p,unit);
+    var ups=unitPrices(state.settings),np=Object.assign({},ups),bad=false;
+    Array.prototype.forEach.call(document.querySelectorAll('.st-pr'),function(i){var v=parseField(i.value);if(v===null){if(i.value.trim()!=='')bad=true;return;}if(String(r2(ups[i.dataset.u]))!==i.value)np[i.dataset.u]=v;});
+    if(bad){renderSettings();toast('Enter a price in Tk');return;}
+    next.prices=np;next.price=np.dozen;
   }
   var low=parseField($('st-low').value);next.lowRate=(low!==null&&low>0)?Math.min(100,Math.floor(low)):0;
   persistSettings(next);
@@ -2538,10 +2562,9 @@ function init(){
   $('sl-st').addEventListener('click',function(e){var b=e.target.closest('[data-st]');if(b)setSlStatus(b.dataset.st);});
   ['fl-date','sl-date','s-date','b-date'].forEach(function(id){$(id).addEventListener('change',function(){if(this.value>todayStr()){this.value=todayStr();toast('Future dates are not allowed here.');}});});
   $('st-business').addEventListener('change',saveSettings);
-  $('st-price').addEventListener('input',function(){sanitize(this,true);});
-  $('st-price').addEventListener('change',saveSettings);
+  Array.prototype.forEach.call(document.querySelectorAll('.st-pr'),function(i){i.addEventListener('input',function(){sanitize(this,true);});i.addEventListener('change',saveSettings);});
   $('st-unit').addEventListener('change',saveSettings);
-  $('sl-unit').addEventListener('change',function(){var v=this.value;if(!state.ready||state.readOnly)return;persistSettings(Object.assign({},state.settings,{priceUnit:v}),'Price shown per '+({dozen:'dozen',hali:'hali',egg:'egg'})[v]);});
+  $('sl-unit').addEventListener('change',function(){var v=this.value;if(!state.ready||state.readOnly)return;persistSettings(Object.assign({},state.settings,{priceUnit:v}),'Price shown per '+({dozen:'dozen',hali:'hali',egg:'egg',hundred:'100 pcs'})[v]);});
   $('st-low').addEventListener('input',function(){sanitize(this,false);});
   $('st-low').addEventListener('change',saveSettings);
 
@@ -2590,7 +2613,7 @@ function setupReport(){
     $('print-area').innerHTML=reportBody(reportMonth);trAll();try{window.print();}catch(x){}});
 }
 /* ---------- Language: English / Bangla ---------- */
-var BN={'Revenue (eggs + birds)':'আয় (ডিম + পাখি)',
+var BN={'Key numbers':'প্রধান হিসাব','Egg sales':'ডিম বিক্রি','Birds sold':'পাখি বিক্রি','Profit margin':'লাভের হার','Cost per egg':'প্রতি ডিমের খরচ','My egg prices (Tk)':'আমার ডিমের দাম (টাকা)','Per dozen':'প্রতি ডজন','Per hali (4)':'প্রতি হালি (৪)','Per egg':'প্রতিটি ডিম','Per 100 pcs':'প্রতি ১০০ পিস','100 pcs':'১০০ পিস','Usual way I sell eggs':'আমি সাধারণত যেভাবে ডিম বিক্রি করি','Each price is separate. Changing one does not change the others. New sales use the price for the way you sell, and you can change it on any sale.':'প্রতিটি দাম আলাদা। একটি বদলালে অন্যগুলো বদলায় না। নতুন বিক্রিতে আপনার বিক্রির ধরনের দাম বসে, এবং যেকোনো বিক্রিতে বদলানো যায়।','Revenue (eggs + birds)':'আয় (ডিম + পাখি)',
 'of collected':'সংগ্রহের',
 'Money totals':'টাকার মোট হিসাব','Eggs and birds':'ডিম ও পাখি','Preview report':'রিপোর্ট দেখুন','Show fewer months ▲':'কম মাস দেখান ▲','older months ▼':'আগের মাস ▼','Show':'দেখান',
 'This month, compared with last month':'এই মাস, গত মাসের তুলনায়','Arrows compare with the whole of last month. Green is good news, red needs attention.':'তীর চিহ্ন গোটা গত মাসের সাথে তুলনা করে। সবুজ ভালো খবর, লাল মনোযোগ দরকার।','● same':'● একই',
