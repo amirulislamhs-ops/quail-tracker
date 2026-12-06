@@ -455,6 +455,11 @@ table.mm th{font-size:10px;letter-spacing:.03em}
 .kv dt{flex:1 1 45%}
 .kv dd{flex:0 1 auto;white-space:normal;max-width:55%}
 .cb-top{gap:10px}.cb-top .lab{flex:1 1 40%;min-width:0}.cb-top b{white-space:nowrap}
+
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:baseline}
+.be-row{border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.be-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}
+#fl-batch-card .legend{margin-top:6px}
 </style></head><body>
 
 <section id="lock" hidden>
@@ -560,7 +565,8 @@ table.mm th{font-size:10px;letter-spacing:.03em}
     <fieldset id="today-fields" disabled>
       <div class="card" data-pane="eggs" hidden>
         <h2>Egg count</h2>
-        <div class="grid2">
+        <div id="be-wrap" hidden></div>
+        <div class="grid2" id="be-single">
           <label class="field"><span>Eggs collected</span><input id="f-collected" class="inp num-r" inputmode="numeric" autocomplete="off" placeholder="0"></label>
           <label class="field"><span>Cracked or broken</span><input id="f-cracked" class="inp num-r" inputmode="numeric" autocomplete="off" placeholder="0"></label>
         </div>
@@ -620,6 +626,8 @@ table.mm th{font-size:10px;letter-spacing:.03em}
         <button class="chip" type="button" data-kind="died" aria-pressed="false">Birds died</button>
         <button class="chip" type="button" data-kind="sold" aria-pressed="false">Birds sold</button>
       </div>
+      <label class="field" id="fl-batch-wrap"><span id="fl-batch-label">Which batch?</span><select id="fl-batch" class="inp"></select></label>
+      <label class="field" id="fl-bname-wrap" hidden><span>Name of the new batch</span><input id="fl-bname" class="inp" maxlength="40" autocomplete="off" placeholder="For example: October batch"></label>
       <div class="grid2">
         <label class="field"><span>Females (hens)</span><input id="fl-female" class="inp num-r" inputmode="numeric" autocomplete="off" placeholder="0"></label>
         <label class="field"><span>Males (cocks)</span><input id="fl-male" class="inp num-r" inputmode="numeric" autocomplete="off" placeholder="0"></label>
@@ -640,6 +648,12 @@ table.mm th{font-size:10px;letter-spacing:.03em}
         <button id="fl-del" class="btn ghost danger" type="button" hidden>Delete</button>
       </div>
     </form>
+    <div class="card" id="fl-batch-card" hidden>
+      <h2>Batches</h2>
+      <div id="fl-batch-chart"></div>
+      <div id="fl-batch-list"></div>
+      <p class="sub">Each batch is one purchase of birds. Eggs collected are counted for each batch.</p>
+    </div>
     <div class="card" id="fl-lay-card" hidden>
       <h2>Eggs collected, last 30 days</h2>
       <div id="fl-chart"></div>
@@ -807,6 +821,12 @@ table.mm th{font-size:10px;letter-spacing:.03em}
         <button id="s-del" class="btn ghost danger" type="button" hidden>Delete</button>
       </div>
     </form>
+    <div class="card" id="su-batches">
+      <div class="sec-head"><h2>Bird batches</h2></div>
+      <p class="sub">Each time you buy birds, create a batch. Eggs, laying rate and bird numbers are then shown for each batch.</p>
+      <div id="su-batch-list"></div>
+      <button id="su-newbatch" class="btn" type="button">Add a new batch of birds</button>
+    </div>
     <div id="su-list" class="panel"></div>
     <div id="su-sugg" class="card" hidden>
       <h2>Common items to add</h2>
@@ -1049,6 +1069,71 @@ function sexCounts(flock,date){
     m+=sg*mm;f+=sg*ff;u+=sg*(c-mm-ff);});
   return {male:Math.max(0,m),female:Math.max(0,f),unsexed:Math.max(0,u)};
 }
+
+/* ---- bird batches: one batch = one purchase of birds ---- */
+function fbList(flock,date){
+  var by={},order=[];
+  flockTimeline(flock).forEach(function(x){var e=x.e;if(e.date>date)return;var c=Math.floor(num(e.count)),m=Math.floor(num(e.male));
+    if(e.kind==='added'){var id=e.batch||x.id;
+      if(!by[id]){by[id]={id:id,date:e.date,name:e.bname||'',n:0,male:0,added:0,sold:0,died:0,buy:0};order.push(id);}
+      var b=by[id];b.n+=c;b.male+=m;b.added+=c;if(!b.name&&e.bname)b.name=e.bname;if(num(e.price)>0)b.buy+=num(e.price)*c;
+    }else{
+      var left=c,mleft=m,t=order.slice();
+      if(e.batch&&by[e.batch])t=[e.batch].concat(order.filter(function(k){return k!==e.batch;}));
+      t.forEach(function(id){if(left<=0)return;var b=by[id],take=Math.min(b.n,left);if(take<=0)return;b.n-=take;left-=take;
+        var mt=Math.min(b.male,mleft,take);b.male-=mt;mleft-=mt;if(e.kind==='sold')b.sold+=take;else b.died+=take;});
+    }
+  });
+  return order.map(function(id,i){var b=by[id];if(!b.name)b.name='Batch '+(i+1);b.hens=Math.max(0,b.n-b.male);return b;});
+}
+function fbSplit(total,weights){
+  var sw=weights.reduce(function(a,b){return a+b;},0),out=weights.map(function(){return 0;});
+  if(!(total>0)||!(sw>0))return out;
+  var raw=weights.map(function(w){return total*w/sw;}),fl=raw.map(Math.floor),rem=total-fl.reduce(function(a,b){return a+b;},0);
+  raw.map(function(r,i){return {i:i,f:r-Math.floor(r)};}).sort(function(a,b){return b.f-a.f;}).forEach(function(o,k){if(k<rem)fl[o.i]++;});
+  return fl;
+}
+function fbEggs(rec,list){
+  var res={};list.forEach(function(b){res[b.id]={col:0,crk:0};});
+  if(!rec)return res;
+  if(rec.batchEggs){Object.keys(rec.batchEggs).forEach(function(k){var v=rec.batchEggs[k]||{};if(res[k]){res[k].col=Math.floor(num(v.c));res[k].crk=Math.floor(num(v.k));}});return res;}
+  var w=list.map(function(b){return b.hens>0?b.hens:0;});if(!w.some(function(x){return x>0;}))w=list.map(function(b){return b.n;});
+  var c=fbSplit(Math.floor(num(rec.collected)),w),k=fbSplit(Math.floor(num(rec.cracked)),w);
+  list.forEach(function(b,i){res[b.id]={col:c[i],crk:k[i]};});
+  return res;
+}
+function fbStats(endDate){
+  var list=fbList(state.flock,endDate),st={},from7=addDays(endDate,-6);
+  list.forEach(function(b){st[b.id]={b:b,col:0,crk:0,col7:0,hd7:0};});
+  Object.keys(state.days).forEach(function(d){if(d>endDate)return;var r=state.days[d];if(!(num(r.collected)>0||num(r.cracked)>0))return;
+    var l=fbList(state.flock,d),eg=fbEggs(r,l);
+    l.forEach(function(b){var x=st[b.id];if(!x)return;x.col+=eg[b.id].col;x.crk+=eg[b.id].crk;if(d>=from7){x.col7+=eg[b.id].col;x.hd7+=b.hens;}});});
+  return list.map(function(b){var x=st[b.id];x.rate7=x.hd7>0&&x.col7>0?x.col7/x.hd7*100:null;return x;});
+}
+function coreCost(days){var t=0;Object.keys(days||{}).forEach(function(d){var r=days[d]||{};t+=num(r.feed)+num(r.medicine)+num(r.utilities)+num(r.transport);});return r2(t);}
+var FB_COL=['#1f7a4d','#c2410c','#2563eb','#a21caf','#b45309','#0f766e'];
+function batchChartSvg(dates,stats){
+  var series=stats.map(function(x){return dates.map(function(d){var r=state.days[d];if(!r)return 0;var l=fbList(state.flock,d),eg=fbEggs(r,l);return eg[x.b.id]?eg[x.b.id].col:0;});});
+  var max=Math.max.apply(null,[1].concat.apply([],series)),nt=niceTicks(max),W=340,H=160,L=40,R=8,T=10,B=24,pw=W-L-R,ph=H-T-B,s='';
+  nt.ticks.forEach(function(t){var y=T+ph-(t/nt.top)*ph;s+='<line class="grid" x1="'+L+'" x2="'+(W-R)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'"/><text class="ax" x="'+(L-6)+'" y="'+(y+3).toFixed(1)+'" text-anchor="end">'+compact(t)+'</text>';});
+  series.forEach(function(v,k){var pts=v.map(function(x,i){return (L+pw*i/(dates.length-1)).toFixed(1)+','+(T+ph-(x/nt.top)*ph).toFixed(1);}).join(' ');
+    s+='<polyline fill="none" stroke="'+FB_COL[k%FB_COL.length]+'" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"'+(k%2?' stroke-dasharray="6 3"':'')+' points="'+pts+'"/>';});
+  dates.forEach(function(d,i){if(i===0||i%7===6)s+='<text class="ax" x="'+(L+pw*i/(dates.length-1)).toFixed(1)+'" y="'+(H-6)+'" text-anchor="middle">'+Number(d.slice(8))+' '+esc(monthShort(d.slice(0,7)))+'</text>';});
+  return '<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Eggs collected each day by batch">'+s+'</svg><div class="legend">'+stats.map(function(x,k){return '<span><i style="background:'+FB_COL[k%FB_COL.length]+'"></i>'+esc(x.b.name)+'</span>';}).join('')+'</div>';
+}
+function batchRows(stats,showEggs){
+  return '<div class="mlist">'+stats.map(function(x,k){var b=x.b;
+    return '<div class="mrow"><div class="mr-top"><b><i class="dot" style="background:'+FB_COL[k%FB_COL.length]+'"></i>'+esc(b.name)+'</b><b>'+esc(fmtNum(b.n))+' birds</b></div><div class="mr-sub"><span>Bought '+esc(shortDay(b.date))+'</span>'+(b.added!==b.n?'<span>Started with <b>'+esc(fmtNum(b.added))+'</b></span>':'')+(b.sold?'<span>Sold <b>'+esc(fmtNum(b.sold))+'</b></span>':'')+(b.died?'<span>Died <b>'+esc(fmtNum(b.died))+'</b></span>':'')+(showEggs?'<span>Eggs collected <b>'+esc(fmtNum(x.col))+'</b></span>'+(x.crk?'<span>Cracked <b>'+esc(fmtNum(x.crk))+'</b></span>':'')+(x.rate7!==null?'<span>Laying rate, 7 days <b>'+Math.round(x.rate7)+'%</b></span>':''):'')+'</div></div>';}).join('')+'</div>';
+}
+function renderBatchCard(){
+  var c=$('fl-batch-card');if(!c)return;
+  var st=fbStats(todayStr());if(!state.ready||!st.length){c.hidden=true;return;}
+  c.hidden=false;
+  var dates=[];for(var i=29;i>=0;i--)dates.push(addDays(todayStr(),-i));
+  var any=dates.some(function(d){return state.days[d]&&num(state.days[d].collected)>0;});
+  $('fl-batch-chart').innerHTML=any?batchChartSvg(dates,st):'';
+  $('fl-batch-list').innerHTML=batchRows(st,true);
+}
 function layBirds(flock,date){return Math.max(0,birdsOn(flock,date)-sexCounts(flock,date).male);}
 function saleOwed(s){return Math.max(0,r2(num(s&&s.amount)-num(s&&s.paid)));}
 function owedTotal(sales){var t=0;Object.keys(sales||{}).forEach(function(k){t+=saleOwed(sales[k]);});return r2(t);}
@@ -1208,8 +1293,9 @@ function readForm(){
   var rec={},old=state.days[curDate]||{};
   if(old.eggs!==undefined){rec.eggs=old.eggs;if(old.price!==undefined)rec.price=old.price;}   /* earlier entries made before buyers existed are kept */
   CATS.forEach(function(c){var v=parseSigned($('c-'+c.key).value);if(v!==null)rec[c.key]=v;});
-  var col=parseField($('f-collected').value),cr=parseField($('f-cracked').value);
-  if(col!==null)rec.collected=Math.floor(col);if(cr!==null)rec.cracked=Math.floor(cr);
+  if(!$('be-wrap').hidden){var br=beRead();if(br){rec.batchEggs=br.be;rec.collected=br.c;rec.cracked=br.k;}}
+  else{var col=parseField($('f-collected').value),cr=parseField($('f-cracked').value);
+    if(col!==null)rec.collected=Math.floor(col);if(cr!==null)rec.cracked=Math.floor(cr);}
   var notes=$('f-notes').value.trim();if(notes)rec.notes=notes;
   var on=$('f-othernote').value.trim();if(on)rec.otherNote=on;
   return rec;
@@ -1263,6 +1349,22 @@ function renderStrip(){
   setAlert($('low-alert'),alertText(curDate,c.collected));
   renderTodayRem();renderTodaySales();renderDue();renderNudge();
 }
+function beRender(rec){
+  var act=fbList(state.flock,curDate).filter(function(b){return b.n>0;}),w=$('be-wrap'),multi=act.length>=2;
+  w.hidden=!multi;$('be-single').hidden=multi;
+  if(!multi){w.innerHTML='';return;}
+  var all=fbList(state.flock,curDate),eg=fbEggs(rec,all);
+  w.innerHTML=act.map(function(b){var v=eg[b.id],has=rec&&(rec.batchEggs?rec.batchEggs[b.id]:(rec.collected!==undefined||rec.cracked!==undefined));
+    return '<div class="be-row"><div class="be-h"><b>'+esc(b.name)+'</b><span class="sub">'+esc(fmtNum(b.n))+' birds</span></div><div class="grid2"><label class="field"><span>Collected</span><input class="inp num-r be-c" data-b="'+esc(b.id)+'" inputmode="numeric" autocomplete="off" placeholder="0" value="'+(has&&v.col?v.col:'')+'"></label><label class="field"><span>Cracked</span><input class="inp num-r be-k" data-b="'+esc(b.id)+'" inputmode="numeric" autocomplete="off" placeholder="0" value="'+(has&&v.crk?v.crk:'')+'"></label></div></div>';}).join('')+'<div class="total-row"><span>Total collected / cracked</span><b id="be-total">0 / 0</b></div>';
+  beTotal();
+}
+function beRead(){
+  var be={},tc=0,tk=0,any=false;
+  Array.prototype.forEach.call(document.querySelectorAll('#be-wrap .be-row'),function(r){var c=r.querySelector('.be-c'),k=r.querySelector('.be-k'),cv=parseField(c.value),kv_=parseField(k.value);
+    if(cv!==null||kv_!==null){var cc=Math.floor(cv||0),kk=Math.floor(kv_||0);be[c.dataset.b]={c:cc,k:kk};tc+=cc;tk+=kk;any=true;}});
+  return any?{be:be,c:tc,k:tk}:null;
+}
+function beTotal(){var r=beRead(),t=$('be-total');if(t)t.textContent=(r?fmtNum(r.c):'0')+' / '+(r?fmtNum(r.k):'0');}
 function setFields(rec){
   CATS.forEach(function(c){var el=$('c-'+c.key);el.value=rec[c.key]!==undefined?String(rec[c.key]):'';el.classList.toggle('neg',num(rec[c.key])<0);});
   $('f-notes').value=rec.notes||'';
@@ -1270,6 +1372,7 @@ function setFields(rec){
   var mc=$('more-costs');if(mc){var any=false;CATS.forEach(function(c){if(['feed','medicine','other'].indexOf(c.key)<0&&num(rec[c.key])!==0)any=true;});if(any)mc.open=true;}
   $('f-collected').value=rec.collected!==undefined?String(rec.collected):'';
   $('f-cracked').value=rec.cracked!==undefined?String(rec.cracked):'';
+  beRender(rec);
 }
 var calMonth='',calOpen=false;
 function toggleCal(force){
@@ -1460,9 +1563,12 @@ function renderSummary(){
     '</b><span class="sub">Operating profit '+esc(fmtNet(sum.profit))+' minus setup cost '+esc(fmtTk(sum.setup))+'</span></div>';
   var mk0=monthKey(todayStr()),mc=sum.months[mk0],mp=sum.months[shiftMonth(mk0,-1)]||{revenue:0,cost:0,net:0};
   if(mc||mp.revenue||mp.cost)html+='<div class="card"><h2>This month, compared with last month</h2><div class="tiles3">'+[['Earned',(mc||{}).revenue||0,mp.revenue,true],['Spent',(mc||{}).cost||0,mp.cost,false],['Net',(mc||{}).net||0,mp.net,true]].map(function(x){return '<div><span class="k">'+x[0]+'</span><b>'+esc(x[0]==='Net'?fmtNet(x[1]):fmtTk(x[1]))+'</b><small>'+trendHtml(x[1],x[2],x[3])+'</small></div>';}).join('')+'</div><p class="sub">Arrows compare with the whole of last month. Green is good news, red needs attention.</p></div>';
-  html+='<div class="card"><h2>Key numbers</h2><dl>'+kv('Egg sales',fmtTk(sum.revenue-sum.birdRevenue))+(sum.birdRevenue>0?kv('Birds sold',fmtTk(sum.birdRevenue)):'')+kv('Running costs',fmtTk(sum.cost))+(sum.margin!==null?kv('Profit margin',r2(sum.margin)+'%'):'')+(owedTotal(state.sales)>0?kv('Unpaid by buyers',fmtTk(owedTotal(state.sales))):'')+kv('Cost per egg',sum.costPerEgg===null?'–':fmtTk(sum.costPerEgg))+kv('Setup cost earned back by',payback)+'</dl></div>';
+  var core=coreCost(state.days),nb=birdsOn(state.flock,todayStr()),ne=eggStock(todayStr()).collected;
+  html+='<div class="card"><h2>Key numbers</h2><dl>'+kv('Egg sales',fmtTk(sum.revenue-sum.birdRevenue))+(sum.birdRevenue>0?kv('Birds sold',fmtTk(sum.birdRevenue)):'')+kv('Running costs',fmtTk(sum.cost))+(sum.margin!==null?kv('Profit margin',r2(sum.margin)+'%'):'')+(owedTotal(state.sales)>0?kv('Unpaid by buyers',fmtTk(owedTotal(state.sales))):'')+kv('Feed, medicine, electricity, transport',fmtTk(core))+kv('Cost per bird',nb>0?fmtTk(core/nb):'–')+kv('Cost per egg',ne>0?fmtTk(core/ne):'–')+kv('Setup cost earned back by',payback)+'</dl><p class="sub">Cost per bird = feed + medicine + electricity + transport ÷ birds now ('+fmtNum(nb)+'). Cost per egg = the same costs ÷ eggs collected ('+fmtNum(ne)+'). All batches together.</p></div>';
   var es=eggStock(todayStr());
   if(es.collected>0||es.cracked>0||sum.eggs>0)html+='<div class="card"><h2>Eggs and birds</h2><dl>'+(es.collected>0?kv('Eggs collected',fmtNum(es.collected)):'')+kv('Eggs sold',fmtNum(es.sold)+' ('+fmtDoz(es.sold)+' dozen)')+(es.cracked>0?kv('Cracked or broken',fmtNum(es.cracked)+(es.collected>0?' ('+r2(es.cracked/es.collected*100)+'%)':'')):'')+(es.collected>0?kv('Eggs left in stock',fmtNum(es.left)+' ('+fmtDoz(es.left)+' dozen)'):'')+(Object.keys(state.flock).length?kv('Birds now',fmtNum(birdsOn(state.flock,todayStr()))):'')+'</dl></div>';
+  var fbs=fbStats(todayStr());
+  if(fbs.length>1)html+='<div class="card"><h2>Eggs by batch</h2>'+batchRows(fbs,true)+'</div>';
   html=html+moneyCard(sum);
   if(sum.days){
     var mks=sum.monthKeys.slice().reverse();
@@ -1502,7 +1608,14 @@ function moneyCard(sum){
 function kv(k,v){return '<div class="kv"><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>';}
 
 /* ---------- Setup ---------- */
+function renderSetupBatches(){
+  var h=$('su-batch-list');if(!h)return;
+  var l=state.ready?fbList(state.flock,'9999-12-31'):[];
+  h.innerHTML=l.length?'<div class="mlist">'+l.map(function(b){return '<div class="mrow"><div class="mr-top"><b>'+esc(b.name)+'</b><b>'+esc(fmtNum(b.n))+' birds now</b></div><div class="mr-sub"><span>Bought '+esc(shortDay(b.date))+'</span><span>Birds bought <b>'+esc(fmtNum(b.added))+'</b></span>'+(b.buy>0?'<span>Paid <b>'+esc(fmtTk(r2(b.buy)))+'</b></span>':'')+'</div></div>';}).join('')+'</div>':'<p class="sub">No batches yet. Tap the button below to add your first batch.</p>';
+}
+function newBatchForm(){showTab('flock');openFlockForm();flBatchSel='__new';$('fl-bname').value='';setFlKind('added');}
 function renderSetup(){
+  renderSetupBatches();
   var list=$('su-list'),tot=setupTotal(state.setup);
   $('su-total').textContent=fmtTk(tot);
   if(!state.ready){list.innerHTML='<p class="sub">Loading your records…</p>';$('su-sugg').hidden=true;return;}
@@ -1629,13 +1742,13 @@ function renderFlock(){
   var ck=costKvs(S())+birdCostKvs();
   $('fl-cost-card').hidden=!ck;$('fl-cost').innerHTML=ck;
   var sk=soldKvs();$('fl-sold-card').hidden=!sk;$('fl-sold').innerHTML=sk;
-  renderBatches();renderRems();
+  renderBatches();renderRems();renderBatchCard();
   var dates=[];for(var i=29;i>=0;i--)dates.push(addDays(todayStr(),-i));
   var s30=layStats(state.days,state.flock,todayStr(),30),s7=layStats(state.days,state.flock,todayStr(),7);
   var any=dates.some(function(d){return state.days[d]&&num(state.days[d].collected)>0;});
   $('fl-lay-card').hidden=!any;
   if(any){
-    $('fl-chart').innerHTML=flockChartSvg(dates);
+    $('fl-chart').innerHTML=fbList(state.flock,todayStr()).length?'':flockChartSvg(dates);
     $('fl-lay').innerHTML=kv('Laying rate, last 7 days',s7.rate!==null?Math.round(s7.rate)+'%':'Need birds and eggs collected')+kv('Laying rate, last 30 days',s30.rate!==null?Math.round(s30.rate)+'%':'Need birds and eggs collected')+kv('Eggs collected, last 30 days',fmtNum(dates.reduce(function(a,d){return a+(state.days[d]?num(state.days[d].collected):0);},0)));
   }
   var tl=flockTimeline(state.flock).reverse();
@@ -1648,7 +1761,8 @@ function renderFlock(){
     var pf=bc?'<span class="sub '+(bc.profit>=0?'v-good':'v-bad')+'">'+esc(fmtNet(bc.profit*bc.n))+' profit</span>':'';
     return '<button class="fitem" type="button" data-fid="'+esc(x.id)+'"><span><b>'+esc(dayLabel(e.date))+'</b><span class="sub">'+(sx.length?esc(sx.join(', '))+' · ':'')+(e.note?esc(e.note)+' · ':'')+esc(fmtNum(x.after))+' birds after</span></span><span class="amt '+(up?'fl-up':'fl-down')+'">'+(up?'+':'−')+esc(fmtNum(num(e.count)))+' '+FL_LABEL[e.kind]+'</span>'+(pf?'<span class="sub" style="grid-column:1/-1">'+pf+'</span>':'')+'</button>';}).join('')+'</div>';
 }
-function setFlKind(k){flKind=k;Array.prototype.forEach.call(document.querySelectorAll('#fl-kinds [data-kind]'),function(b){b.setAttribute('aria-pressed',String(b.dataset.kind===k));});updateFlAfter();}
+var flBatchSel='';
+function setFlKind(k){flKind=k;flFillBatches(flBatchSel);flBatchSel='';Array.prototype.forEach.call(document.querySelectorAll('#fl-kinds [data-kind]'),function(b){b.setAttribute('aria-pressed',String(b.dataset.kind===k));});updateFlAfter();}
 function flBase(date){var o={};Object.keys(state.flock).forEach(function(id){if(id!==editingFlock)o[id]=state.flock[id];});return birdsOn(o,date);}
 function flInputs(){
   var f=Math.floor(parseField($('fl-female').value)||0),m=Math.floor(parseField($('fl-male').value)||0),u=Math.floor(parseField($('fl-count').value)||0);
@@ -1668,6 +1782,17 @@ function updateFlAfter(){
   var before=flBase(d),after=before+(flKind==='added'?1:-1)*n.total;
   $('fl-after').textContent='Birds on '+dayLabel(d)+' before: '+fmtNum(before)+'. After this change: '+fmtNum(Math.max(0,after))+'.';
 }
+function flFillBatches(selected){
+  var d=$('fl-date').value||todayStr(),o={};Object.keys(state.flock).forEach(function(k){if(k!==editingFlock)o[k]=state.flock[k];});
+  var list=fbList(o,d),h='';
+  if(flKind==='added')h+='<option value="__new">New batch (a new purchase)</option>'+list.map(function(b){return '<option value="'+esc(b.id)+'">Add to: '+esc(b.name)+'</option>';}).join('');
+  else h+=list.filter(function(b){return b.n>0;}).map(function(b){return '<option value="'+esc(b.id)+'">'+esc(b.name)+' ('+fmtNum(b.n)+' birds)</option>';}).join('');
+  if(!h)h='<option value="__new">New batch</option>';
+  $('fl-batch').innerHTML=h;
+  if(selected&&$('fl-batch').querySelector('option[value="'+selected+'"]'))$('fl-batch').value=selected;
+  $('fl-bname-wrap').hidden=!(flKind==='added'&&$('fl-batch').value==='__new');
+  if(!$('fl-bname-wrap').hidden&&!$('fl-bname').value)$('fl-bname').value='Batch '+(list.length+1);
+}
 function openFlockForm(id){
   editingFlock=id||null;var e=id?(state.flock[id]||{}):{};
   $('fl-form-title').textContent=id?'Edit bird change':'Record a change';
@@ -1677,7 +1802,8 @@ function openFlockForm(id){
   $('fl-note').value=e.note||'';
   $('fl-price').value=num(e.price)>0?String(e.price):'';
   $('fl-err').hidden=true;$('fl-del').hidden=!id;$('fl-del').textContent='Delete';$('fl-save').disabled=false;
-  $('fl-form').hidden=false;setFlKind(e.kind||(Object.keys(state.flock).length?'died':'added'));
+  $('fl-bname').value=e.kind==='added'&&!e.batch?(e.bname||''):'';
+  $('fl-form').hidden=false;flBatchSel=e.kind==='added'&&!e.batch?'__new':(e.batch||'');setFlKind(e.kind||(Object.keys(state.flock).length?'died':'added'));
   $('fl-form').scrollIntoView({block:'nearest'});$('fl-female').focus();
 }
 function closeFlockForm(){$('fl-form').hidden=true;editingFlock=null;}
@@ -1696,6 +1822,11 @@ function saveFlock(ev){
   if(n.f)rec.female=n.f;if(n.m)rec.male=n.m;
   if(flKind!=='died'&&pr!==null&&pr>0)rec.price=r2(pr);
   var note=$('fl-note').value.trim();if(note)rec.note=note;
+  var bv=$('fl-batch').value;
+  if(flKind==='added'){if(bv==='__new'){rec.bname=$('fl-bname').value.trim()||('Batch '+(fbList(state.flock,'9999-12-31').length+1));}else if(bv)rec.batch=bv;}
+  else{if(!bv)return bad('There is no batch with birds to remove from. Add a batch first.');rec.batch=bv;
+    var sel=fbList(Object.keys(state.flock).reduce(function(o,k){if(k!==editingFlock)o[k]=state.flock[k];return o;},{}),d).filter(function(b){return b.id===bv;})[0];
+    if(sel&&n.total>sel.n)return bad('That batch only had '+fmtNum(sel.n)+' birds on that date.');}
   $('fl-save').disabled=true;
   putDoc('flock',rec,editingFlock).then(function(){closeFlockForm();renderFlock();renderStrip();toast('Saved');},function(e){$('fl-save').disabled=false;bad(errMsg(e));});
 }
@@ -2464,6 +2595,7 @@ function init(){
   $('s-sugg').innerHTML=SUGGEST.map(function(s){return '<option value="'+esc(s[0])+'"></option>';}).join('');
 
   CATS.forEach(function(c){$('c-'+c.key).addEventListener('input',function(){sanitize(this,true,true);onEdit();});});
+  $('be-wrap').addEventListener('input',function(e){if(e.target.classList&&(e.target.classList.contains('be-c')||e.target.classList.contains('be-k'))){sanitize(e.target,false);beTotal();onEdit();}});
   $('f-collected').addEventListener('input',function(){sanitize(this,false);onEdit();});
   $('f-cracked').addEventListener('input',function(){sanitize(this,false);onEdit();});
   $('f-notes').addEventListener('input',onEdit);
@@ -2499,7 +2631,7 @@ function init(){
       clearTimer=setTimeout(function(){b.dataset.arm='0';b.textContent='Clear this day';},4000);return;}
     b.dataset.arm='0';b.textContent='Clear this day';
     if(!state.ready||state.readOnly)return;
-    CATS.forEach(function(c){$('c-'+c.key).value='';});$('f-notes').value='';$('f-othernote').value='';$('f-collected').value='';$('f-cracked').value='';
+    CATS.forEach(function(c){$('c-'+c.key).value='';});$('f-notes').value='';$('f-othernote').value='';$('f-collected').value='';$('f-cracked').value='';Array.prototype.forEach.call(document.querySelectorAll('#be-wrap input'),function(i){i.value='';});beTotal();
     dirty=true;flushSave();renderStrip();toast('Costs and counts for this day cleared. Sales are kept.');
   });
 
@@ -2511,6 +2643,7 @@ function init(){
     var svc=e.target.closest&&e.target.closest('[data-savecard]');if(svc){if(!state.ready||state.readOnly)return;var lab=svc.dataset.savecard;dirty=true;flushSave().then(function(){return (db&&db.sync)?db.sync():null;}).then(function(){toast(dirty?'Could not save. Try again.':lab+' saved');});return;}
     var qc=e.target.closest&&e.target.closest('.qchip');if(qc){var qi=$('c-'+qc.dataset.qk);qi.value=qc.dataset.qv;qi.dispatchEvent(new Event('input',{bubbles:true}));return;}
     var sgn=e.target.closest&&e.target.closest('[data-sign]');if(sgn){var inp0=$(sgn.dataset.sign);var v0=inp0.value;inp0.value=v0.charAt(0)==='-'?v0.slice(1):'-'+(v0||'');inp0.dispatchEvent(new Event('input',{bubbles:true}));inp0.focus();return;}
+    if(e.target.closest&&e.target.closest('#su-newbatch')){newBatchForm();return;}
     var go=e.target.closest&&e.target.closest('[data-go]');if(go){showTab(go.dataset.go);return;}
     var day=e.target.closest&&e.target.closest('.day');
     if(day){var d=day.dataset.date;showTab('today');gotoDate(d);return;}
@@ -2547,6 +2680,8 @@ function init(){
   $('fl-del').addEventListener('click',deleteFlock);
   $('fl-kinds').addEventListener('click',function(e){var b=e.target.closest('[data-kind]');if(b)setFlKind(b.dataset.kind);});
   $('td-seg').addEventListener('click',function(e){var b=e.target.closest('[data-pane]');if(b)setPane(b.dataset.pane);});
+  $('fl-batch').addEventListener('change',function(){$('fl-bname-wrap').hidden=!(flKind==='added'&&this.value==='__new');if(!$('fl-bname-wrap').hidden&&!$('fl-bname').value)$('fl-bname').value='Batch '+(fbList(state.flock,'9999-12-31').length+1);});
+  $('fl-date').addEventListener('change',function(){flFillBatches($('fl-batch').value);updateFlAfter();});
   $('fl-price').addEventListener('input',function(){sanitize(this,true);updateFlPrice();});
   ['fl-count','fl-female','fl-male'].forEach(function(id){$(id).addEventListener('input',function(){sanitize(this,false);updateFlAfter();});});
   $('b-add').addEventListener('click',function(){openBatchForm(null);});
@@ -2596,7 +2731,10 @@ function reportBody(mk){
   var cl=netClass(m.net);
   h+='<tr class="net"><td>Net profit</td><td class="r '+(cl==='good'?'v-good':cl==='bad'?'v-bad':'')+'">'+esc(fmtNet(m.net))+'</td></tr>';
   h+=head('Eggs')+row('Eggs collected',esc(fmtNum(col)))+row('Eggs sold',esc(fmtNum(sold))+' ('+esc(fmtDoz(sold))+' dozen)')+row('Cracked or broken',esc(fmtNum(crk)));
-  if(sold>0)h+=row('Average price per dozen',esc(fmtTk(eggRev/sold*12)))+row('Cost per egg',esc(fmtTk(m.cost/sold)));
+  if(sold>0)h+=row('Average price per dozen',esc(fmtTk(eggRev/sold*12)));
+  var mDays={};Object.keys(state.days).forEach(function(d){if(monthKey(d)===mk)mDays[d]=state.days[d];});var mCore=coreCost(mDays),mBirds=birdsOn(state.flock,last);
+  if(col>0)h+=row('Cost per egg (feed, medicine, electricity, transport)',esc(fmtTk(mCore/col)));
+  if(mBirds>0)h+=row('Cost per bird (same costs)',esc(fmtTk(mCore/mBirds)));
   if(hasFlock)h+=head('Birds')+row('Birds at start of month',esc(fmtNum(birdsOn(state.flock,addDays(first,-1)))))+row('Birds at end of month',esc(fmtNum(birdsOn(state.flock,last))));
   var owed=owedTotal(state.sales);if(owed>0)h+=head('Buyers')+row('Money owed by buyers',esc(fmtTk(owed)));
   return h+'</table><p class="rp-foot">Prepared on '+esc(dayLabel(todayStr()))+'</p></div>';
@@ -2613,7 +2751,7 @@ function setupReport(){
     $('print-area').innerHTML=reportBody(reportMonth);trAll();try{window.print();}catch(x){}});
 }
 /* ---------- Language: English / Bangla ---------- */
-var BN={'Key numbers':'প্রধান হিসাব','Egg sales':'ডিম বিক্রি','Birds sold':'পাখি বিক্রি','Profit margin':'লাভের হার','Cost per egg':'প্রতি ডিমের খরচ','My egg prices (Tk)':'আমার ডিমের দাম (টাকা)','Per dozen':'প্রতি ডজন','Per hali (4)':'প্রতি হালি (৪)','Per egg':'প্রতিটি ডিম','Per 100 pcs':'প্রতি ১০০ পিস','100 pcs':'১০০ পিস','Usual way I sell eggs':'আমি সাধারণত যেভাবে ডিম বিক্রি করি','Each price is separate. Changing one does not change the others. New sales use the price for the way you sell, and you can change it on any sale.':'প্রতিটি দাম আলাদা। একটি বদলালে অন্যগুলো বদলায় না। নতুন বিক্রিতে আপনার বিক্রির ধরনের দাম বসে, এবং যেকোনো বিক্রিতে বদলানো যায়।','Revenue (eggs + birds)':'আয় (ডিম + পাখি)',
+var BN={'Birds bought':'কেনা পাখি','Paid':'দাম দেওয়া','Batches':'ব্যাচ','Bird batches':'পাখির ব্যাচ','Which batch?':'কোন ব্যাচ?','Name of the new batch':'নতুন ব্যাচের নাম','Add a new batch of birds':'নতুন ব্যাচের পাখি যোগ করুন','Eggs by batch':'ব্যাচ অনুযায়ী ডিম','Eggs collected':'সংগ্রহ করা ডিম','Collected':'সংগ্রহ','Total collected / cracked':'মোট সংগ্রহ / ফাটা','Feed, medicine, electricity, transport':'খাদ্য, ওষুধ, বিদ্যুৎ, পরিবহন','Cost per bird':'প্রতি পাখির খরচ','Each batch is one purchase of birds. Eggs collected are counted for each batch.':'প্রতিটি ব্যাচ মানে একবারে কেনা পাখি। প্রতিটি ব্যাচের সংগৃহীত ডিম আলাদা গোনা হয়।','Each time you buy birds, create a batch. Eggs, laying rate and bird numbers are then shown for each batch.':'যতবার পাখি কিনবেন, একটি ব্যাচ তৈরি করুন। তখন ডিম, ডিম পাড়ার হার ও পাখির সংখ্যা ব্যাচ অনুযায়ী দেখা যাবে।','No batches yet. Tap the button below to add your first batch.':'এখনও কোনো ব্যাচ নেই। প্রথম ব্যাচ যোগ করতে নিচের বোতাম চাপুন।','New batch (a new purchase)':'নতুন ব্যাচ (নতুন কেনা)','Bought':'কেনা','Started with':'শুরুতে ছিল','Laying rate, 7 days':'ডিম পাড়ার হার, ৭ দিন','Key numbers':'প্রধান হিসাব','Egg sales':'ডিম বিক্রি','Birds sold':'পাখি বিক্রি','Profit margin':'লাভের হার','Cost per egg':'প্রতি ডিমের খরচ','My egg prices (Tk)':'আমার ডিমের দাম (টাকা)','Per dozen':'প্রতি ডজন','Per hali (4)':'প্রতি হালি (৪)','Per egg':'প্রতিটি ডিম','Per 100 pcs':'প্রতি ১০০ পিস','100 pcs':'১০০ পিস','Usual way I sell eggs':'আমি সাধারণত যেভাবে ডিম বিক্রি করি','Each price is separate. Changing one does not change the others. New sales use the price for the way you sell, and you can change it on any sale.':'প্রতিটি দাম আলাদা। একটি বদলালে অন্যগুলো বদলায় না। নতুন বিক্রিতে আপনার বিক্রির ধরনের দাম বসে, এবং যেকোনো বিক্রিতে বদলানো যায়।','Revenue (eggs + birds)':'আয় (ডিম + পাখি)',
 'of collected':'সংগ্রহের',
 'Money totals':'টাকার মোট হিসাব','Eggs and birds':'ডিম ও পাখি','Preview report':'রিপোর্ট দেখুন','Show fewer months ▲':'কম মাস দেখান ▲','older months ▼':'আগের মাস ▼','Show':'দেখান',
 'This month, compared with last month':'এই মাস, গত মাসের তুলনায়','Arrows compare with the whole of last month. Green is good news, red needs attention.':'তীর চিহ্ন গোটা গত মাসের সাথে তুলনা করে। সবুজ ভালো খবর, লাল মনোযোগ দরকার।','● same':'● একই',
